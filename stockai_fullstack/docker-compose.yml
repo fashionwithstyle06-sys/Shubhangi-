@@ -1,0 +1,102 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: stockai-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: stockai
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - stockai-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: stockai-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - stockai-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stockai-backend
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/stockai
+      - REDIS_URL=redis://redis:6379/0
+      - GEMINI_API_KEY=MY_GEMINI_API_KEY
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - stockai-network
+
+  celery_worker_a:
+    build:
+      context: ./backend
+    container_name: stockai-worker-a
+    command: celery -A notification_engine.celery_app worker --loglevel=info -Q instant_alerts
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/stockai
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+      - postgres
+    networks:
+      - stockai-network
+
+  celery_worker_b:
+    build:
+      context: ./backend
+    container_name: stockai-worker-b
+    command: celery -A notification_engine.celery_app worker --loglevel=info -Q weekly_digests
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/stockai
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+      - postgres
+    networks:
+      - stockai-network
+
+  celery_beat:
+    build:
+      context: ./backend
+    container_name: stockai-beat
+    command: celery -A notification_engine.celery_app beat --loglevel=info
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/stockai
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+      - postgres
+    networks:
+      - stockai-network
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  stockai-network:
+    driver: bridge

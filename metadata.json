@@ -1,0 +1,6 @@
+{
+  "name": "StockAI Assistant",
+  "description": "An AI-powered live stock assistant, news analyst and real-time alert engine featuring high-fidelity local simulation, watchlist tracking and historic news intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
